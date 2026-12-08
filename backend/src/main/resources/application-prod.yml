@@ -1,0 +1,55 @@
+# 프로덕션 환경 설정
+spring:
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    clean-disabled: true
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:redis}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+# 프로덕션 환경에서만 활성화되는 설정
+logging:
+  level:
+    com.sist.backend: INFO
+    org.springframework.web: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.type.descriptor.sql.BasicBinder: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# 프로덕션용 서버 설정
+server:
+  domain: ${SERVER_DOMAIN}
+  # X-Forwarded-* 헤더 신뢰 (nginx 프록시를 통해 들어오는 요청 처리)
+  forwarded-headers-strategy: framework
+  error:
+    include-stacktrace: never
+    include-message: never
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
+    min-response-size: 1024
+
+# 프로덕션 환경 프론트엔드 URL
+frontend:
+  url: ${FRONTEND_URL_PROD}
+
+cookie:
+  same-site: None
+  secure: true
+
+# 프로덕션용 보안 설정
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized

@@ -1,0 +1,32 @@
+.git
+.gitignore
+*.md
+logs/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+# .env는 포함해야 함 (백엔드 코드에서 필요)
+.env.local
+node_modules/
+docker-compose.yml
+.github/
+docs/
+
+# 빌드 산출물 제외 (build/libs/*.jar는 포함됨)
+build/classes/
+build/generated/
+build/reports/
+build/resources/
+build/tmp/
+
+# 소스코드 제외 (이미 빌드된 JAR 사용)
+src/
+gradle/
+settings.gradle
+gradlew
+gradlew.bat
+build.gradle
+

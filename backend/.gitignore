@@ -1,0 +1,58 @@
+HELP.md
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+# QueryDSL Q-class generated files
+/src/main/generated/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Configuration Files ###
+.env
+.env.local
+.env.*.local
+/etc
+# .env.example은 예시 파일이므로 커밋 가능
+!.env.example
+
+# Node modules
+node_modules/
+# Dependency files
+package-lock.json
+package.json
+
+logs/
+*.log
+*.log.*
+api-*.log*
