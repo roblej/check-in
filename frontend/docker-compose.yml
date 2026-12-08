@@ -1,0 +1,38 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: checkin-frontend
+    environment:
+      - TZ=Asia/Seoul
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+      - BACKEND_HOST=${BACKEND_HOST:-http://localhost:8888}
+    networks:
+      - checkin_net
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: checkin-nginx
+    networks:
+      - checkin_net
+    environment:
+      - TZ=Asia/Seoul
+      - BACKEND_HOST=${BACKEND_HOST:-http://localhost:8888}
+      - ENABLE_HTTPS_REDIRECT=${ENABLE_HTTPS_REDIRECT:-false}  # 로컬에서는 false, 프로덕션에서는 true
+    restart: always
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro  # SSL 인증서 디렉토리 마운트
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - frontend
+
+networks:
+  checkin_net:
+    driver: bridge
+

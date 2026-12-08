@@ -1,0 +1,653 @@
+# 🏨 호텔 상세 모달/패널 기능 문서
+
+> **담당자**: yongjun
+> **작업 범위**: 호텔 상세 정보 표시 (모달/패널 형태)
+
+---
+
+## 📁 프로젝트 구조
+
+```
+src/
+├── components/
+│   ├── hotel/
+│   │   ├── HotelDetail.js           # 호텔 상세 정보 메인 컴포넌트
+│   │   ├── HotelDetailPanel.js      # 패널 래퍼 컴포넌트 (네이버 스타일)
+│   │   ├── HotelGallery.js          # 이미지 갤러리
+│   │   ├── HotelInfo.js             # 호텔 기본 정보
+│   │   ├── HotelAmenities.js        # 편의시설
+│   │   ├── HotelReviews.js          # 리뷰
+│   │   ├── HotelLocation.js         # 위치 정보
+│   │   ├── HotelPolicy.js           # 이용 정책
+│   │   ├── RoomCard.js              # 객실 카드 (예약 버튼)
+│   │   ├── LiveViewerCount.js       # 실시간 조회수 (20초마다 갱신)
+│   │   ├── mockHotelData.js         # 임시 데이터 (API 연동 전)
+│   │   └── index.js                 # Export 통합
+│   └── payment/
+│       ├── TossPaymentsWidget.js    # 토스페이먼츠 SDK 통합
+│       ├── CashPointSection.js      # 캐시/포인트 입력 UI
+│       └── PaymentSummary.js        # 결제 요약 및 버튼
+│
+├── app/
+│   ├── reservation/
+│   │   └── page.js                  # 예약 결제 페이지 (메인)
+│   ├── api/
+│   │   └── payments/
+│   │       └── route.js            # 결제 API 프록시
+│   ├── hotel-search/
+│   │   └── page.js                  # 호텔 검색 결과 페이지 (패널 사용)
+│   └── hotel/
+│       └── [id]/
+│           └── page.js              # 호텔 상세 전체 페이지
+│
+└── stores/
+    └── paymentStore.js              # 결제 정보 스토어 (Zustand)
+
+```
+
+---
+
+## 🎯 주요 기능
+
+### 1️⃣ 호텔 예약 결제 시스템
+
+#### **예약 흐름**
+
+```
+1. RoomCard에서 "예약하기" 버튼 클릭
+   ↓
+2. paymentDraft 생성 (Zustand 스토어 저장)
+   - orderId, contentId, roomIdx, roomName
+   - checkIn, checkOut, guests, nights
+   - roomPrice, totalPrice
+   ↓
+3. /reservation 페이지로 이동
+   ↓
+4. 사용자 정보 자동 채우기 (/api/customer/me)
+   ↓
+5. 캐시/포인트 입력 (선택)
+   ↓
+6. TossPayments 위젯 렌더링
+   ↓
+7. "결제하기" 버튼 클릭
+   ↓
+8. 백엔드로 결제 검증 요청
+   ↓
+9. DB 저장 (트랜잭션 보장)
+   ↓
+10. 이메일 발송 (QR 코드 포함)
+```
+
+#### **주요 기능**
+
+- ✅ **로그인 필수**: 미로그인 시 `/login`으로 리다이렉트
+- ✅ **사용자 정보 자동 채우기**: nickname, email, phone 자동 입력
+- ✅ **캐시/포인트 사용**: 부분 결제 지원
+- ✅ **실시간 조회수**: 20초마다 자동 갱신
+- ✅ **TossPayments 통합**: 결제 SDK 통합
+- ✅ **결제 검증**: 프론트엔드 → Next.js API → Spring Boot
+- ✅ **트랜잭션 보장**: 롤백 지원
+
+### 2️⃣ 호텔 상세 정보 표시 (2가지 모드)
+
+### 3️⃣ 검색 조건 관리 및 변경
+
+#### **검색 조건 표시**
+
+- 호텔 이름 밑에 현재 검색 조건 표시
+- 체크인/체크아웃 날짜, 숙박 일수, 인원 정보
+- 첫 번째 이미지 스타일의 컴팩트한 UI
+- 클릭 시 검색 조건 변경 모달 열기
+
+#### **검색 조건 변경 모달**
+
+- 두 번째 이미지 스타일의 모달 UI
+- 체크인/체크아웃 날짜 선택기
+- 인원 수 조절 (+/- 버튼)
+- 적용 버튼으로 변경사항 저장
+- Zustand 스토어와 연동하여 전역 상태 관리
+
+#### **패널 모드** (`isModal={true}`)
+
+- **위치**: `src/app/hotel-search/page.js`
+- **사용 컴포넌트**: `HotelDetailPanel`
+- **특징**:
+  - 호텔 리스트 오른쪽에 555px 폭의 패널로 표시
+  - 배경 오버레이 없음 (PC에서만, 모바일은 있음)
+  - 호텔 리스트와 지도가 그대로 보임
+  - 다른 호텔 클릭 가능
+  - ESC 키로 닫기 가능
+
+#### **전체 페이지 모드** (`isModal={false}`)
+
+- **위치**: `src/app/hotel/[contentId]/page.js`
+- **사용 컴포넌트**: `HotelDetail` (직접)
+- **특징**:
+  - 전체 페이지로 호텔 정보 표시
+  - Header, Footer 포함
+  - SEO 최적화 (메타데이터, 구조화된 데이터)
+  - URL: `/hotel/[호텔ID]`
+
+---
+
+## 🧩 컴포넌트 상세
+
+### 📄 HotelDetail.js (메인 컴포넌트)
+
+**역할**: 호텔 상세 정보 전체 UI 및 로직 관리
+
+**주요 기능**:
+
+1. **Sticky 헤더**
+
+   - 호텔명, 별점, 가격 정보 표시
+   - 스크롤 시 항상 상단에 고정
+   - 패널: 패널 상단에 고정
+   - 전체 페이지: 메인 Header 바로 아래 고정
+
+2. **Sticky 네비게이션**
+
+   - 섹션 목록: 객실, 편의시설, 리뷰, 위치, 정책
+   - 헤더 바로 아래에 동적으로 고정
+   - 현재 보이는 섹션 자동 하이라이트
+   - 클릭 시 해당 섹션으로 스크롤
+
+3. **섹션 관리**
+
+   - `sectionsRef`로 각 섹션 위치 추적
+   - 스크롤 감지 → 현재 섹션 업데이트
+   - requestAnimationFrame으로 성능 최적화
+
+4. **동적 높이 계산**
+   - 헤더 높이 자동 측정 (`headerHeight` state)
+   - 패널: HotelDetail 헤더만
+   - 전체 페이지: 메인 Header + HotelDetail 헤더
+   - 리사이즈 대응
+
+**Props**:
+
+```javascript
+{
+  contentId : number|string,        // 호텔 ID
+  searchParams: Object,          // 검색 조건 (체크인/아웃, 인원 등)
+  isModal: boolean,              // 패널 모드 여부
+  scrollContainerRef: RefObject  // 외부 스크롤 컨테이너 (패널용)
+}
+```
+
+**주요 State**:
+
+- `activeSection`: 현재 활성 섹션
+- `isScrollingToSection`: 섹션 클릭 스크롤 중 여부
+- `headerHeight`: 동적으로 측정된 헤더 높이
+
+---
+
+### 📄 HotelDetailPanel.js
+
+**역할**: 네이버 호텔 스타일 패널 래퍼
+
+**주요 기능**:
+
+1. ESC 키로 패널 닫기
+2. 배경 오버레이 (모바일만)
+3. 슬라이드 인 애니메이션
+4. 패널 내 스크롤 관리
+
+**레이아웃**:
+
+```
+PC:
+┌─────────┬────────────┬──────────┐
+│ 리스트   │   패널     │   지도    │
+│ (30%)   │ (555px)   │ (나머지)  │
+└─────────┴────────────┴──────────┘
+
+모바일:
+┌──────────────┐
+│ 전체 화면    │
+│ 패널 (100%) │
+└──────────────┘
+```
+
+**CSS 클래스**:
+
+- `lg:left-[calc(30%+1rem)]` - 리스트 바로 오른쪽
+- `lg:w-[555px]` - 고정 폭
+- `lg:top-[120px]` - 상단 여백
+- `lg:h-[calc(100vh-140px)]` - 하단 여백
+- `lg:rounded-xl` - 둥근 모서리
+
+---
+
+### 📄 서브 컴포넌트들
+
+#### HotelGallery.js
+
+- 호텔 이미지 갤러리 (메인 + 서브 이미지)
+- 2x2 그리드 레이아웃
+- 호버 효과, 이미지 개수 표시
+
+#### HotelInfo.js
+
+- 호텔 기본 정보 (설명, 체크인/아웃 시간, 별점)
+- 깔끔한 카드 형태
+
+#### HotelAmenities.js
+
+- 편의시설 목록
+- 3컬럼 그리드 레이아웃
+- 체크마크 아이콘
+
+#### HotelReviews.js
+
+- 고객 리뷰 목록
+- 평점, 작성자, 날짜, 객실 타입 표시
+- 호버 효과
+
+#### HotelLocation.js
+
+- 호텔 주소 및 지도 영역
+- TODO: 네이버/카카오 지도 API 연동
+
+#### HotelPolicy.js
+
+- 체크인/아웃, 취소, 아동, 반려동물 정책
+- 섹션별로 정리된 레이아웃
+
+#### RoomCard.js
+
+- 객실 정보 카드
+- 가격, 할인율, 편의시설, 예약 버튼
+- 호버 시 확대 효과
+
+#### LiveViewerCount.js
+
+- 실시간 조회수 표시
+- WebSocket 연동 준비 (현재 랜덤)
+- 애니메이션 효과
+
+#### SearchConditionModal (HotelDetail.js 내부)
+
+- 검색 조건 변경 모달 컴포넌트
+- 체크인/체크아웃 날짜 선택
+- 인원 수 조절 기능 (+/- 버튼)
+- Zustand 스토어와 연동하여 전역 상태 관리
+- SearchCondition 컴포넌트 재사용
+
+#### mockHotelData.js
+
+- 개발용 임시 데이터
+- 실제 API 연동 전까지 사용
+- TODO: API 연동 후 제거 예정
+
+---
+
+## 🎨 스타일링
+
+### Sticky 동작 원리
+
+```javascript
+// 1. 헤더 높이 동적 측정
+const [headerHeight, setHeaderHeight] = useState(0);
+
+useEffect(() => {
+  const updateHeaderHeight = () => {
+    let totalHeight = headerRef.current.offsetHeight;
+
+    // 전체 페이지: 메인 Header 높이 추가
+    if (!isModal) {
+      const mainHeader = document.querySelector("header");
+      if (mainHeader) {
+        totalHeight += mainHeader.offsetHeight;
+      }
+    }
+
+    setHeaderHeight(totalHeight);
+  };
+
+  updateHeaderHeight();
+  window.addEventListener("resize", updateHeaderHeight);
+}, [isModal]);
+
+// 2. 네비게이션을 측정된 높이만큼 아래에 고정
+<div style={{ top: `${headerHeight}px` }} className="sticky">
+  {/* 네비게이션 */}
+</div>;
+```
+
+### 섹션 감지 로직
+
+```javascript
+// 1. 각 섹션의 위치 추적
+const sectionsRef = useRef({});
+<div ref={(el) => sectionsRef.current['rooms'] = el}>
+
+// 2. 스크롤 시 현재 섹션 계산
+const scrollY = isModal ? scrollElement.scrollTop : window.scrollY;
+const threshold = headerHeight + navHeight + 10;
+
+Object.entries(sectionsRef.current).forEach(([key, element]) => {
+  const distance = Math.abs(scrollY + threshold - element.offsetTop);
+  if (distance < closestDistance) {
+    currentSection = key;
+  }
+});
+
+setActiveSection(currentSection);
+```
+
+### 반응형 디자인
+
+```css
+/* 패널 */
+.lg:left-[calc(30%+1rem)]  /* 리스트 오른쪽 */
+.lg:w-[555px]              /* 고정 폭 */
+.lg:top-[120px]            /* 상단 여백 */
+.lg:rounded-xl             /* 둥근 모서리 */
+
+/* 전체 화면 (모바일) */
+.w-full
+.h-full
+```
+
+---
+
+## 🔄 데이터 흐름
+
+### 호텔 상세 정보 표시 흐름
+
+```
+1. 호텔 클릭
+   ↓
+2. hotel-search/page.js
+   - setSelectedcontentId (contentId)
+   ↓
+3. HotelDetailPanel 렌더링
+   - contentId, searchParams 전달
+   ↓
+4. HotelDetail 렌더링
+   - hotelAPI.getHotelDetail(contentId) 호출
+   - hotelAPI.getHotelRooms(contentId, searchParams) 호출
+   - 섹션별 컴포넌트 렌더링
+   ↓
+5. 사용자 인터랙션
+   - 네비게이션 클릭 → 섹션 스크롤
+   - 스크롤 → 현재 섹션 업데이트
+   - ESC/X 버튼 → 패널 닫기
+```
+
+### 검색 조건 관리 흐름
+
+```
+1. 메인 페이지 (HeroSection)
+   - 검색 폼에서 입력
+   - updateSearchParams() → Zustand 스토어 저장
+   - router.push() → hotel-search 페이지 이동
+   ↓
+2. hotel-search/page.js
+   - URL 파라미터 → Zustand 스토어 저장
+   - HotelDetailPanel에 searchParams 전달
+   ↓
+3. HotelDetail
+   - 검색 조건 표시 (클릭 가능한 박스)
+   - 클릭 시 SearchConditionModal 열기
+   ↓
+4. SearchConditionModal
+   - 날짜, 인원 수정
+   - "적용" 클릭 → updateSearchParams()
+   - Zustand 스토어 업데이트
+   ↓
+5. 자동 재렌더링
+   - 모든 컴포넌트가 새로운 검색 조건 반영
+   - 객실 가격 자동 재계산 (숙박 일수 반영)
+```
+
+---
+
+## 🚀 향후 개선 사항
+
+### 단기 (1-2주)
+
+- [ ] 실제 API 연동 (mockHotelData.js 제거)
+- [ ] 지도 API 연동 (네이버/카카오)
+- [ ] 이미지 갤러리 슬라이더 구현
+- [ ] 실시간 조회수 WebSocket 연동
+- [ ] 예약 버튼 기능 구현
+
+### 중기 (1개월)
+
+- [ ] 이미지 레이지 로딩
+- [ ] 리뷰 페이지네이션
+- [ ] 객실 상세 모달
+- [ ] 즐겨찾기 기능
+- [ ] 공유하기 기능
+
+### 장기 (2개월+)
+
+- [ ] 360도 VR 투어
+- [ ] AI 챗봇 문의
+- [ ] 다국어 지원
+- [ ] 접근성 개선 (WCAG 2.1)
+
+---
+
+## 🐛 알려진 이슈
+
+### 해결됨 ✅
+
+- ~~패널이 전체 화면을 덮는 문제~~ → 배경 오버레이 PC에서 제거
+- ~~네비게이션이 웹페이지 상단으로 올라가는 문제~~ → sticky 수정
+- ~~헤더/네비게이션 잘림 문제~~ → 동적 높이 계산 추가
+- ~~깜박임 문제~~ → requestAnimationFrame 사용
+- ~~Zustand 스토어 값이 탭 변경 시 사라지는 문제~~ → 조건부 초기화 적용
+- ~~검색 조건 변경 기능 없음~~ → SearchConditionModal 구현
+- ~~가격이 숙박 일수를 반영하지 않음~~ → 자동 계산 로직 추가
+
+### 진행 중 🔄
+
+- 없음
+
+### 추후 수정 예정 📝
+
+- 이미지 placeholder 실제 이미지로 교체
+- 리뷰 더보기 기능
+- 모바일 최적화
+
+---
+
+## 🐛 트러블 슈팅 (호텔 예약 결제 시스템)
+
+### 1️⃣ TossPayments 무한 로딩
+
+**문제**: 결제 취소 후 재시도 시 위젯이 무한 로딩
+
+**원인**:
+
+- `useEffect`가 여러 번 실행되며 SDK 스크립트가 중복 로드
+- `window.tossPaymentHandler`가 재등록되지 않음
+
+**해결**:
+
+```javascript
+// 1. SDK 로드 상태 체크
+useEffect(() => {
+  if (typeof window !== "undefined" && window.TossPayments) {
+    setScriptLoaded(true);
+    return;
+  }
+  // 스크립트 로드...
+}, []);
+
+// 2. 단일 useEffect로 통합
+useEffect(() => {
+  if (!scriptLoaded) return;
+
+  const widget = window.TossPayments(clientKey);
+  const handler = widget.requestPayment.bind(widget);
+  window.tossPaymentHandler = handler;
+}, [scriptLoaded]);
+
+// 3. key prop으로 강제 리마운트 방지
+<TossPaymentsWidget key={paymentKeys.orderId} />;
+```
+
+**교훈**: 외부 SDK는 로드 상태 추적 필수, 의존성 배열 최소화
+
+---
+
+### 2️⃣ paymentKey undefined 오류
+
+**문제**: `Cannot read properties of undefined (reading 'paymentKey')`
+
+**원인**: 결제 취소 시 `paymentResult`가 `undefined`인데 접근 시도
+
+**해결**:
+
+```javascript
+if (!paymentResult?.paymentKey) {
+  throw new Error("결제 응답에 paymentKey가 없습니다.");
+}
+```
+
+**교훈**: Optional chaining과 명시적 검증 필수
+
+---
+
+### 3️⃣ 외래키 제약조건 오류
+
+**문제**: `Cannot add or update a child row: foreign key constraint fails`
+
+**원인**:
+
+- `Room` 엔티티는 복합키 사용 (`roomIdx` + `contentId`)
+- 프론트엔드에서 `roomIdx` 전달 누락
+
+**해결**:
+
+1. `RoomCard.js`: `paymentDraft` 생성 시 `roomIdx` 추가
+2. `reservation/page.js`: `hotelInfo`에 `roomIdx` 전달
+3. `TossPaymentsWidget.js`: 백엔드로 `roomIdx` 전달
+
+**교훈**: 복합키를 사용하는 엔티티는 모든 키를 검증해야 함
+
+---
+
+### 4️⃣ JSON 파싱 오류
+
+**문제**: `Cannot deserialize value of type java.lang.Integer from String`
+
+**원인**: 타입 불일치 - `contentId`는 String인데 Integer로 파싱 시도
+
+**해결**:
+
+```javascript
+contentId: String(hotelInfo?.contentId || ""),     // String 타입
+roomId: parseInt(hotelInfo?.roomIdx || hotelInfo?.roomId), // Integer 타입
+```
+
+**교훈**: 백엔드 DTO 타입을 정확히 파악하고 명시적 타입 변환
+
+---
+
+## 📊 성능 최적화
+
+### 적용된 최적화
+
+1. **requestAnimationFrame**: 스크롤 이벤트 최적화
+2. **passive: true**: 스크롤 리스너 성능 향상
+3. **컴포넌트 분리**: 코드 스플리팅 가능
+4. **useRef**: 불필요한 리렌더링 방지
+
+### 측정 지표 (목표)
+
+- FCP (First Contentful Paint): < 1.5s
+- LCP (Largest Contentful Paint): < 2.5s
+- CLS (Cumulative Layout Shift): < 0.1
+- TTI (Time to Interactive): < 3.5s
+
+---
+
+## 🔐 보안 고려사항
+
+1. **XSS 방지**: React의 기본 이스케이핑 사용
+2. **CSRF 방지**: API 연동 시 토큰 필요
+3. **민감 정보**: 가격/예약 정보는 서버에서 검증
+4. **Rate Limiting**: 조회수 API 과도한 요청 방지
+
+---
+
+## 📖 참고 자료
+
+- [네이버 호텔](https://hotels.naver.com/) - UI/UX 참고
+- [Next.js 공식 문서](https://nextjs.org/docs)
+- [Tailwind CSS](https://tailwindcss.com/docs)
+- [프로젝트 규칙](/.cursor/rules/yongjun-hotel.mdc)
+
+---
+
+## 👥 협업 규칙
+
+### ⚠️ 절대 하지 말 것
+
+- ❌ `junhyeong`의 검색/필터/리스트 코드 수정
+- ❌ 공통 데이터 구조 변경
+- ❌ 다른 팀원의 함수명/변수명 변경
+- ❌ 다른 팀원의 주석/TODO 삭제
+
+### ✅ 해야 할 것
+
+- ✅ 자신의 모달/패널 기능만 개선
+- ✅ 공통 인스턴스(axios, zustand) 참조만
+- ✅ API 호출 시 try-catch 필수
+- ✅ 오류 발생 시 UI 피드백 (alert/toast)
+- ✅ JSDoc 주석 작성
+- ✅ 300줄 이상 시 컴포넌트 분리
+
+### 📝 코드 리뷰 요청 시
+
+1. 자신의 영역만 변경했는지 확인
+2. 린트 에러 없는지 확인
+3. 다른 기능에 영향 없는지 테스트
+4. 변경 사항 명확히 기록
+
+---
+
+## 📞 문의
+
+- **담당자**: yongjun
+- **영역**: 호텔 상세 모달/패널
+- **충돌 시**: PR/코멘트로 전달
+
+---
+
+## 📝 최근 업데이트 (2025-10-21)
+
+### 새로운 기능
+
+1. **검색 조건 관리 시스템**
+
+   - 호텔 상세창에 검색 조건 표시 UI 추가
+   - 클릭 가능한 검색 조건 박스 (첫 번째 이미지 스타일)
+   - 검색 조건 변경 모달 구현 (두 번째 이미지 스타일)
+
+2. **Zustand 스토어 통합**
+
+   - 전역 상태 관리로 검색 조건 유지
+   - 탭 변경 시에도 검색 조건 유지
+   - 페이지 간 이동 시 검색 조건 지속
+
+3. **가격 계산 로직**
+
+   - 숙박 일수에 따른 자동 가격 계산
+   - 1박 가격 × 숙박 일수 = 총 가격
+   - 모든 객실 카드에 일관된 가격 표시
+
+4. **사용자 경험 개선**
+   - 메인 페이지에서 검색 조건 자동 복원
+   - 호텔 상세창에서 직접 검색 조건 변경 가능
+   - 실시간으로 변경사항 반영
+
+---
+
+_Last Updated: 2025-10-21_
