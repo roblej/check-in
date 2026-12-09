@@ -1,0 +1,104 @@
+name: Deploy Frontend (Manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_KAKAO_MAP_API_KEY: ${{ secrets.NEXT_PUBLIC_KAKAO_MAP_API_KEY }}
+          NEXT_PUBLIC_TOSS_CLIENT_KEY: ${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}
+          TOSS_SECRET_KEY: ${{ secrets.TOSS_SECRET_KEY }}
+          NEXT_TOUR_KEY: ${{ secrets.NEXT_TOUR_KEY }}
+          BACKEND_HOST: ${{ secrets.BACKEND_HOST }}
+          ENABLE_HTTPS_REDIRECT: ${{ secrets.ENABLE_HTTPS_REDIRECT }}
+          NEXT_PUBLIC_ROOM_IMAGE_BASE_URL: ${{ secrets.NEXT_PUBLIC_ROOM_IMAGE_BASE_URL }}
+
+      - name: Set up SSH Key
+        uses: webfactory/ssh-agent@v0.5.4
+        with:
+          ssh-private-key: ${{ secrets.FRONTEND_EC2_SSH_KEY }}
+
+      - name: Register EC2 Host Key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -H "${{ secrets.FRONTEND_EC2_HOST }}" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Create SSL Files
+        run: |
+          umask 077
+          mkdir -p nginx/ssl
+          echo "${{ secrets.SSL_CERT }}" > nginx/ssl/certificate.crt
+          echo "${{ secrets.SSL_KEY }}" > nginx/ssl/private.key
+
+      - name: Create Deployment Archive
+        run: |
+          tar -czf deployment.tar.gz \
+            Dockerfile \
+            docker-compose.yml \
+            .dockerignore \
+            nginx/ \
+            .next/ \
+            public/ \
+            src/ \
+            package.json \
+            package-lock.json \
+            next.config.mjs \
+            postcss.config.js \
+            eslint.config.mjs \
+            jsconfig.json
+
+      - name: Copy Archive to EC2
+        run: |
+          ssh ubuntu@"${{ secrets.FRONTEND_EC2_HOST }}" "mkdir -p /home/ubuntu/frontend"
+          scp deployment.tar.gz ubuntu@"${{ secrets.FRONTEND_EC2_HOST }}":/home/ubuntu/frontend/
+
+      - name: Deploy and Start Application
+        run: |
+          ssh ubuntu@"${{ secrets.FRONTEND_EC2_HOST }}" << 'EOF'
+          set -euo pipefail
+
+          sudo timedatectl set-timezone Asia/Seoul || true
+          cd /home/ubuntu/frontend
+          docker-compose --env-file .env.production down || true
+
+          tar -xzf deployment.tar.gz
+
+          umask 077
+          cat > .env.production << 'ENVEOF'
+          NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_KAKAO_MAP_API_KEY=${{ secrets.NEXT_PUBLIC_KAKAO_MAP_API_KEY }}
+          NEXT_PUBLIC_TOSS_CLIENT_KEY=${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}
+          TOSS_SECRET_KEY=${{ secrets.TOSS_SECRET_KEY }}
+          NEXT_TOUR_KEY=${{ secrets.NEXT_TOUR_KEY }}
+          BACKEND_HOST=${{ secrets.BACKEND_HOST }}
+          NEXT_PUBLIC_ROOM_IMAGE_BASE_URL=${{ secrets.NEXT_PUBLIC_ROOM_IMAGE_BASE_URL }}
+          ENVEOF
+          chmod 600 .env.production
+
+          docker-compose --env-file .env.production up -d --build
+          EOF
