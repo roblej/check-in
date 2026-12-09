@@ -31,38 +31,33 @@ Next.js 프론트엔드와 Spring Boot 기반 RESTful 백엔드로 구성되어 
 
 ## 담당 역할 (My Role)
 
-- **예약·중고거래 동시성 제어**: 객실/다이닝 예약 및 양도 거래 결제 과정의 중복 처리 방지를 위한 Redis 락 + DB 비관적 락 설계·구현
-- **성능 최적화**: `CompletableFuture` 기반 통계 5종 병렬 조회 적용, DB 인덱스 및 동적 쿼리 최적화
-- **DB 스키마 형상 관리**: Flyway 기반 마이그레이션 체계(`V1` ~ `V66`) 도입 및 팀원 간 스키마 변경 관리
-- **인프라 및 CI/CD 구축**: Nginx 리버스 프록시(HTTPS·OAuth2·쿠키 연동), Docker Compose 환경 구성, GitHub Actions 빌드·배포 파이프라인 구축 및 최적화
+- **예약·양도 거래 동시성 제어**: 객실 결제 진입 전 Redis 예약 락(최대 10분 TTL), 다이닝 날짜·시간대별 Redis 정원 카운터, 토스 승인 후 양도 거래 저장 단계의 Redis 락 + DB 비관적 락(`PESSIMISTIC_WRITE`) 구현
+- **비동기 병렬 조회**: 마스터 대시보드 독립 통계 5종 `CompletableFuture` 병렬 조회 적용
+- **DB 스키마 형상 관리**: Flyway 버전 SQL 66개(`V1` ~ `V66`)로 스키마 변경 및 객실 검색 인덱스 관리
+- **인프라 및 CI/CD 구축**: Nginx 리버스 프록시(동일 도메인 API·OAuth2 프록시 및 `X-Forwarded-Proto` 전달), Docker Compose 환경 구성, GitHub Actions CI(백엔드 자동 테스트) 및 수동 CD 파이프라인 구축
 
 ---
 
 ## 핵심 트러블슈팅 및 기술적 의사결정
 
-### 1. Redis 락 + DB 비관적 락 이중 적용 (예약·양도 거래 동시성 제어)
-- **문제**: 인기 객실이나 예약 양도 매물에 다수 사용자가 동시에 결제를 시도할 경우, 중복 예약이나 중복 결제가 발생할 위험이 있었습니다.
-- **해결**:
-  - **1차 제어 (Redis)**: 결제 진입 시점([`ReservationLockService`](backend/src/main/java/com/sist/backend/service/ReservationLockService.java))에 Redis 기반 예약 잠금을 걸어 다른 사용자의 동시 진입을 빠르게 차단했습니다.
-  - **2차 제어 (DB Pessimistic Lock)**: 실제 결제 확정 트랜잭션([`UsedTradeRepository#findByIdForUpdate`](backend/src/main/java/com/sist/backend/repository/UsedTradeRepository.java))에 `@Lock(LockModeType.PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`)를 적용해 Redis 락 만료나 네트워크 지연 상황에서도 DB 레벨 정합성을 보장했습니다.
+### 1. 예약·양도 거래 동시성 제어 (Redis 락 + DB 비관적 락)
+- **객실 예약**: 객실 결제 진입 전에 예약 기간의 겹침을 확인하고, 최초 잠금 기준 최대 10분의 Redis 예약 락([`ReservationLockService`](backend/src/main/java/com/sist/backend/service/ReservationLockService.java))을 적용했습니다.
+- **다이닝 예약**: 날짜·시간대별 Redis 정원 카운터로 예약 인원을 관리합니다.
+- **양도 거래 결제 저장**: 토스페이먼츠 승인 후 양도 거래를 저장할 때([`UsedHotelTradeService#createPayment`](backend/src/main/java/com/sist/backend/service/hotel/UsedHotelTradeService.java)), 결제 키 기반 Redis 락([`UsedPaymentLockService`](backend/src/main/java/com/sist/backend/service/UsedPaymentLockService.java))과 거래 행의 DB 비관적 락([`UsedTradeRepository#findByIdForUpdate`](backend/src/main/java/com/sist/backend/repository/UsedTradeRepository.java), `PESSIMISTIC_WRITE`)을 적용하고 결제·거래 상태를 재검증해 DB 중복 저장을 방어했습니다.
+- **결제 예외 및 취소 처리**: 결제 처리 중 예외가 발생하면 로컬 DB 변경을 롤백하며, 예약 취소 요청에는 토스 취소·환불 API를 연동했습니다.
 
-### 2. GitHub Actions 배포 파이프라인 최적화 (**배포 시간 20분 → 2분 미만 단축**)
-- **문제**: 저사양 EC2 인스턴스에서 직접 소스를 빌드할 때 메모리 부족과 약 20분에 달하는 긴 배포 시간이 발생했고, 모노레포 통합 이후 워크플로우가 하위 디렉터리에 남아 자동 실행되지 않았습니다.
-- **해결**:
-  - GitHub Actions 러너에서 사전 빌드(Gradle JAR / Next.js `.next`) 후 `tar.gz` 단일 아카이브로 압축 전송하는 방식으로 전환해 **배포 시간을 20분에서 2분 미만으로 단축**하고 EC2 빌드 부하를 제거했습니다.
-  - 워크플로우를 루트 [`.github/workflows/`](.github/workflows)로 정비하고 **CI(자동 빌드 검증)**와 **CD(수동 배포 `workflow_dispatch`)**를 분리했으며, 기존 배포 스크립트의 과도한 권한 설정(`chmod 777`), `StrictHostKeyChecking=no`, OS 호환성 버그(`stat -f%z` → `stat -c%s`)를 개선했습니다.
+### 2. GitHub Actions CI/CD 파이프라인 분리 및 보안 개선
+- **사전 빌드 및 압축 전송**: GitHub Actions 러너에서 JAR·`.next`를 사전 빌드해 `tar.gz` 단일 아카이브로 전송하고, EC2에서 Docker 이미지를 구성하도록 개선했습니다.
+- **워크플로우 정비 및 보안 강화**: 하위 디렉터리에 있던 워크플로우를 루트 [`.github/workflows/`](.github/workflows)로 통합해 **백엔드 테스트 CI(자동)**와 **EC2 배포 CD(수동 `workflow_dispatch`)**를 분리했습니다. 배포 스크립트에서 전역 쓰기 권한(`chmod 777`)과 `StrictHostKeyChecking=no`를 제거하고, 환경 파일 권한을 `600`으로 제한하며 Ubuntu 호환 `stat -c%s`로 수정했습니다.
 
-### 3. 통계 조회 병렬 처리 (`CompletableFuture`)
-- **문제**: 관리자 대시보드에서 5개의 독립적인 통계 쿼리를 순차 실행하면서 전체 응답 시간이 누적되었습니다.
-- **해결**: `CompletableFuture`로 5개 통계 조회 작업을 병렬 실행하도록 리팩터링해 대시보드 응답 시간을 단축했습니다.
+### 3. 마스터 대시보드 통계 병렬 조회 (`CompletableFuture`)
+- 마스터 대시보드에서 조회하는 독립 통계 5종(총매출, 예약 수, 활성 호텔 수, 신규 호텔 수, 신규 고객 수)을 [`StatisticsService`](backend/src/main/java/com/sist/backend/service/StatisticsService.java)에서 `CompletableFuture.supplyAsync`와 `allOf`로 병렬 조회했습니다.
 
-### 4. Nginx 리버스 프록시 기반 인증 및 OAuth2 연동 문제 해결
-- **문제**: 프론트엔드와 백엔드가 별도 EC2에 분리 배포되어 교차 도메인 쿠키 전달이 실패하고, 소셜 로그인(Naver/Kakao OAuth2) 콜백 시 `X-Forwarded-Proto` 불일치로 리다이렉트 오류가 발생했습니다.
-- **해결**: Nginx 리버스 프록시([`default.conf.template`](frontend/nginx/default.conf.template))로 `/api/`, `/oauth2/`, `/login/oauth2/` 경로를 단일 도메인 하위로 통합하고, `X-Forwarded-Proto` 헤더와 `proxy_cookie_path` / `proxy_cookie_domain off`를 설정해 쿠키 공유 및 소셜 로그인 콜백을 안정화했습니다.
+### 4. Nginx 리버스 프록시 기반 동일 도메인 API · OAuth2 연동
+- Nginx 리버스 프록시([`default.conf.template`](frontend/nginx/default.conf.template))에서 백엔드 API(`/api/`)와 OAuth2 시작·콜백 경로(`/oauth2/`, `/login/oauth2/`)를 프런트와 동일한 도메인으로 프록시하고, `X-Forwarded-Proto` 헤더로 HTTPS 프로토콜 정보를 Spring에 전달하도록 구성했습니다.
 
 ### 5. Flyway 기반 팀 DB 스키마 버전 관리
-- **문제**: 팀원들이 각자 로컬/운영 DB 스키마를 수동으로 수정하면서 테이블·컬럼 불일치로 인한 배포 오류가 반복되었습니다.
-- **해결**: Flyway 마이그레이션([`db/migration`](backend/src/main/resources/db/migration), `V1` ~ `V66`)을 도입해 스키마 변경을 SQL 버전 파일로 코드와 함께 관리하도록 표준화했습니다.
+- Flyway 버전 SQL 66개([`db/migration`](backend/src/main/resources/db/migration), `V1` ~ `V66`)로 팀원 간 스키마 변경을 코드와 함께 관리하고, 객실 검색 등에 사용하는 인덱스를 마이그레이션에 포함했습니다.
 
 ---
 
@@ -71,7 +66,7 @@ Next.js 프론트엔드와 Spring Boot 기반 RESTful 백엔드로 구성되어 
 ### 호텔 검색 및 예약
 - **검색 및 필터링**: 지역, 날짜, 인원, 가격, 카테고리, 편의시설 기반 검색
 - **호텔 상세**: 이미지 갤러리, 위치(카카오 맵), 리뷰, 실시간 조회수 갱신
-- **객실 및 다이닝 예약**: 날짜별 객실 예약, 레스토랑 타임슬롯 예약, Redis 기반 예약 잠금(동시 예약 방지)
+- **객실 및 다이닝 예약**: 날짜별 객실 예약(Redis 예약 락), 레스토랑 타임슬롯 예약(Redis 정원 카운터)
 
 ### 결제 및 혜택
 - **토스페이먼츠(Toss Payments)** 결제 연동 및 서버 측 결제 검증/취소
