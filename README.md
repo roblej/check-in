@@ -168,11 +168,10 @@ npm run dev
 
 | 도메인 | Method | Endpoint | 설명 |
 | --- | --- | --- | --- |
-| **호텔** | `GET` | `/api/hotels`, `/api/hotels/{contentId}`, `/api/hotels/{contentId}/rooms` | 호텔 목록·상세·객실 조회 |
-| **호텔** | `POST` | `/api/hotel/search` | 조건별 호텔 검색 |
-| **예약** | `POST` / `GET` / `DELETE` | `/api/reservation`, `/api/reservation/{reservationIdx}` | 객실 예약·조회·취소 |
-| **결제** | `POST` | `/api/payment/verify`, `/api/payment/cancel` | 결제 검증 및 취소 |
-| **사용자** | `POST` / `GET` | `/api/customer/signup`, `/api/customer/login`, `/api/customer/me` | 회원가입·로그인·내 정보 |
+| **호텔** | `GET` | `/api/hotels/{contentId}`, `/api/hotels/{contentId}/rooms`, `/api/hotels/{contentId}/rooms/availability` | 호텔 상세·객실·예약 가능 여부 조회 |
+| **예약** | `GET` / `POST` | `/api/reservations/{reservIdx}/detail`, `/api/reservations/{reservIdx}/cancel` | 객실 예약 상세 조회 및 취소 |
+| **결제** | `POST` / `GET` | `/api/payments/confirm`, `/api/payments/{orderId}` | 토스페이먼츠 결제 승인 및 내역 조회 |
+| **사용자** | `POST` | `/api/login/signup`, `/api/login` | 회원가입 및 로그인 |
 
 ---
 
