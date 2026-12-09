@@ -46,8 +46,8 @@ Next.js 프론트엔드와 Spring Boot 기반 RESTful 백엔드로 구성되어 
 - **양도 거래 결제 저장**: 토스페이먼츠 승인 후 양도 거래를 저장할 때([`UsedHotelTradeService#createPayment`](backend/src/main/java/com/sist/backend/service/hotel/UsedHotelTradeService.java)), 결제 키 기반 Redis 락([`UsedPaymentLockService`](backend/src/main/java/com/sist/backend/service/UsedPaymentLockService.java))과 거래 행의 DB 비관적 락([`UsedTradeRepository#findByIdForUpdate`](backend/src/main/java/com/sist/backend/repository/UsedTradeRepository.java), `PESSIMISTIC_WRITE`)을 적용하고 결제·거래 상태를 재검증해 DB 중복 저장을 방어했습니다.
 - **결제 예외 및 취소 처리**: 결제 처리 중 예외가 발생하면 로컬 DB 변경을 롤백하며, 예약 취소 요청에는 토스 취소·환불 API를 연동했습니다.
 
-### 2. GitHub Actions CI/CD 파이프라인 분리 및 보안 개선 (**배포 시간 `20m 32s` → `1m 39s` 단축**)
-- **사전 빌드 및 압축 전송**: 초기 개별 파일 `scp` 복사 + EC2 중복 빌드 구조(`20m 32s` / `22m 1s`)에서 GitHub Actions 러너 사전 빌드(JAR·`.next`) 후 `tar.gz` 단일 아카이브 전송 방식으로 전환해 **배포 시간을 `1m 39s` / `1m 43s`로 단축**했습니다.
+### 2. GitHub Actions CI/CD 파이프라인 분리 및 보안 개선
+- **사전 빌드 및 압축 전송**: 개별 파일 `scp` 복사 방식에서 GitHub Actions 러너 사전 빌드(JAR·`.next`) 후 `tar.gz` 단일 아카이브 전송 방식으로 전환했습니다. 배포 실행 기록에서 개선 전 두 건은 `20m 32s` · `22m 1s`, 개선 후 두 건은 `1m 39s` · `1m 43s`로 관측됐습니다.
 
   <img src="docs/images/deploy-time-improvement.png" alt="GitHub Actions 배포 시간 단축" width="220" />
 
